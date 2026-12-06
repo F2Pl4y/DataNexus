@@ -2070,6 +2070,30 @@
             <!-- 12 pills rendered dynamically -->
           </div>
         </div>
+
+        <!-- Interactive Week Pills Selector (activo en modo Semanal) -->
+        <div id="weekSelectorContainer" class="month-selector-bar" style="display: block; width: 100%; border-top: 1px solid rgba(226, 232, 240, 0.8); padding-top: 10px; margin-top: 6px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 6px;">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <span style="font-size: 0.82rem; font-weight: 700; color: #475569; display: flex; align-items: center; gap: 6px;">
+                <i class="fa-solid fa-calendar-week text-primary"></i> Seleccionar Semanas Visibles:
+                <span id="weekCountBadge" style="font-size: 0.74rem; background: #e0e7ff; color: #3730a3; padding: 2px 8px; border-radius: 12px; font-weight: 700;">Todas activas</span>
+              </span>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <button id="btnSelectAllWeeks" type="button" class="btn btn-sm btn-outline-primary" style="border-radius: 6px; font-weight: 700; font-size: 0.74rem; padding: 3px 9px;" title="Incluir todas las semanas del rango actual">
+                  <i class="fa-solid fa-check-double"></i> Todas del rango
+                </button>
+                <button id="btnHideEmptyWeeks" type="button" class="btn btn-sm btn-outline-secondary" style="border-radius: 6px; font-weight: 600; font-size: 0.74rem; padding: 3px 9px;" title="Ocultar semanas sin datos ni plan (ej. S53 vacía)">
+                  <i class="fa-solid fa-eye-slash"></i> Ocultar vacías
+                </button>
+              </div>
+            </div>
+            <span style="font-size: 0.75rem; color: #64748b;">Haz clic en cualquier semana (ej. S53) para mostrarla u ocultarla en gráficos, KPIs y tablas.</span>
+          </div>
+          <div class="month-pills-wrap" id="weekPillsWrap">
+            <!-- Week pills rendered dynamically -->
+          </div>
+        </div>
       </div>
 
       <!-- Barra de Copiado Rápido de Throughput (Click para Copiar Imagen) -->

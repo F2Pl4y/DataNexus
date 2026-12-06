@@ -857,6 +857,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let timeGranularity = 'week'; // 'week' | 'month'
   const selectedMonths = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   const selectedWeeklyMonths = new Set(); // Meses específicos filtrados en modo semanal
+  const excludedWeeks = new Set(); // Semanas excluidas manualmente por el usuario (ej. S53)
+  let currentCandidateWeeksMeta = new Map(); // week -> { monthIdx, hasDataOrPlan, isFuture }
   let availableDataMonths = [];
 
   // Toggle KPI Semanal
@@ -897,10 +899,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const weekGrp = document.getElementById('weeklyFilterGroup');
     const monthGrp = document.getElementById('monthlyFilterGroup');
     const monthSelector = document.getElementById('monthSelectorContainer');
+    const weekSelector = document.getElementById('weekSelectorContainer');
 
     if (weekGrp) weekGrp.style.display = isM ? 'none' : 'flex';
     if (monthGrp) monthGrp.style.display = isM ? 'flex' : 'none';
     if (monthSelector) monthSelector.style.display = 'block'; // Siempre visible en semanal y mensual
+    if (weekSelector) weekSelector.style.display = isM ? 'none' : 'block';
 
     // Actualizar encabezados del selector de meses
     const selTitleText = document.getElementById('monthSelectorTitleText');
@@ -950,6 +954,32 @@ document.addEventListener('DOMContentLoaded', () => {
     selectedWeeklyMonths.clear();
     showToast('Restablecido a rango de semanas rodantes', 'info', 1800);
     updateMonthPillsUI();
+    renderAll();
+  });
+
+  // Acciones rápidas del selector individual de semanas
+  document.getElementById('btnSelectAllWeeks')?.addEventListener('click', () => {
+    excludedWeeks.clear();
+    showToast('Mostrando todas las semanas del rango', 'info', 1800);
+    renderAll();
+  });
+
+  document.getElementById('btnHideEmptyWeeks')?.addEventListener('click', () => {
+    const emptyWeeks = [];
+    currentCandidateWeeksMeta.forEach((meta, w) => {
+      if (!meta.hasDataOrPlan) emptyWeeks.push(w);
+    });
+    if (emptyWeeks.length === 0) {
+      showToast('No hay semanas vacías en el rango actual', 'info', 1800);
+      return;
+    }
+    const candidateCount = currentCandidateWeeksMeta.size;
+    if (emptyWeeks.length >= candidateCount) {
+      showToast('Debe quedar al menos una semana visible', 'info', 2000);
+      return;
+    }
+    emptyWeeks.forEach(w => excludedWeeks.add(w));
+    showToast(`Ocultadas ${emptyWeeks.length} semana(s) sin datos ni plan`, 'info', 2000);
     renderAll();
   });
 
@@ -1084,6 +1114,68 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function updateWeekPillsUI() {
+    const wrap = document.getElementById('weekPillsWrap');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+
+    const candidateList = Array.from(currentCandidateWeeksMeta.keys()).sort((a, b) => a - b);
+    let activeCount = 0;
+
+    candidateList.forEach(w => {
+      const meta = currentCandidateWeeksMeta.get(w) || {};
+      const isActive = !excludedWeeks.has(w);
+      if (isActive) activeCount++;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'month-pill-btn';
+      if (meta.hasDataOrPlan) btn.classList.add('has-data');
+      else btn.classList.add('future-month');
+      if (isActive) btn.classList.add('active');
+      else btn.style.opacity = '0.45';
+
+      const mShort = MONTH_NAMES_SHORT[meta.monthIdx] || '';
+      btn.textContent = mShort ? `S${w} (${mShort})` : `S${w}`;
+      btn.title = isActive
+        ? `Semana ${w} (${mShort}) · Clic para ocultar de gráficos, KPIs y tablas`
+        : `Semana ${w} (${mShort}) oculta · Clic para volver a mostrar`;
+
+      btn.addEventListener('click', () => {
+        if (excludedWeeks.has(w)) {
+          excludedWeeks.delete(w);
+        } else {
+          const remaining = candidateList.filter(cw => cw !== w && !excludedWeeks.has(cw));
+          if (remaining.length === 0) {
+            showToast('Debes mantener al menos una semana visible', 'info', 2000);
+            return;
+          }
+          excludedWeeks.add(w);
+        }
+        renderAll();
+      });
+
+      wrap.appendChild(btn);
+    });
+
+    const badge = document.getElementById('weekCountBadge');
+    if (badge) {
+      if (candidateList.length === 0) {
+        badge.textContent = 'Sin semanas';
+        badge.style.background = '#e0e7ff';
+        badge.style.color = '#3730a3';
+      } else if (activeCount === candidateList.length) {
+        badge.textContent = `${activeCount} semana${activeCount === 1 ? '' : 's'} activa${activeCount === 1 ? '' : 's'}`;
+        badge.style.background = '#e0e7ff';
+        badge.style.color = '#3730a3';
+      } else {
+        badge.textContent = `${activeCount} de ${candidateList.length} semanas`;
+        badge.style.background = '#2563eb';
+        badge.style.color = '#ffffff';
+      }
+    }
+  }
+
   function renderAll() {
     if (!window.dataFrescos || !window.dataSecos) return;
     const numWeeks = document.getElementById('weeksFilter')?.value || 'current_plus_month';
@@ -1096,8 +1188,10 @@ document.addEventListener('DOMContentLoaded', () => {
       renderSectionMonth('Frescos', window.dataFrescos, resolveColumns(window.dataFrescos.headers, window.dataFrescos.rows), showLabels);
       renderSectionMonth('Secos', window.dataSecos, resolveColumns(window.dataSecos.headers, window.dataSecos.rows), showLabels);
     } else {
+      currentCandidateWeeksMeta = new Map();
       renderSectionWeek('Frescos', window.dataFrescos, resolveColumns(window.dataFrescos.headers, window.dataFrescos.rows), numWeeks, showLabels, includeFuture);
       renderSectionWeek('Secos', window.dataSecos, resolveColumns(window.dataSecos.headers, window.dataSecos.rows), numWeeks, showLabels, includeFuture);
+      updateWeekPillsUI();
     }
   }
 
@@ -1410,8 +1504,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    const weekNumbers = [...closedWeeks, ...futureWeeks];
-    if (weekNumbers.length === 0) return;
+    const candidateWeeks = [...closedWeeks, ...futureWeeks];
+    if (candidateWeeks.length === 0) return;
 
     // 5. Mapeo de datos por año y semana
     const dataMap = {};
@@ -1419,15 +1513,45 @@ document.addEventListener('DOMContentLoaded', () => {
       dataMap[`${r.year}-${r.week}`] = r;
     });
 
+    const get = (year, week, field) => {
+      const key = `${year}-${week}`;
+      return dataMap[key] ? dataMap[key][field] : 0;
+    };
+
+    // Registrar semanas candidatas para el selector interactivo (combinando Secos y Frescos)
+    candidateWeeks.forEach(w => {
+      const hasVal = (
+        get(prevYear, w, 'recibo') > 0 ||
+        get(prevYear, w, 'despacho') > 0 ||
+        get(prevYear, w, 'inventario') > 0 ||
+        get(currentYear, w, 'recibo') > 0 ||
+        get(currentYear, w, 'despacho') > 0 ||
+        get(currentYear, w, 'inventario') > 0 ||
+        get(currentYear, w, 'planRecibo') > 0 ||
+        get(currentYear, w, 'planDespacho') > 0 ||
+        get(currentYear, w, 'planInv') > 0
+      );
+      const prevMeta = currentCandidateWeeksMeta.get(w);
+      currentCandidateWeeksMeta.set(w, {
+        monthIdx: getMonthForWeek(w, currentYear),
+        hasDataOrPlan: Boolean((prevMeta && prevMeta.hasDataOrPlan) || hasVal),
+        isFuture: w > lastDataWeek
+      });
+    });
+
+    // Aplicar filtro de semanas excluidas por el usuario (ej. S53) en gráficos, KPIs y tablas
+    let filteredClosedWeeks = closedWeeks.filter(w => !excludedWeeks.has(w));
+    let weekNumbers = candidateWeeks.filter(w => !excludedWeeks.has(w));
+    if (weekNumbers.length === 0) {
+      filteredClosedWeeks = closedWeeks;
+      weekNumbers = candidateWeeks;
+    }
+
     const labels = weekNumbers.map(w => {
       const mIdx = getMonthForWeek(w, currentYear);
       const mShort = MONTH_NAMES_SHORT[mIdx] || '';
       return [`S${w}`, mShort];
     });
-    const get = (year, week, field) => {
-      const key = `${year}-${week}`;
-      return dataMap[key] ? dataMap[key][field] : 0;
-    };
 
     // Para semanas futuras (w > lastDataWeek), el valor real debe ser null
     // para que Chart.js NO dibuje una barra vacía o en cero y solo se trace el PLAN y el año anterior
@@ -1465,9 +1589,8 @@ document.addEventListener('DOMContentLoaded', () => {
       { label: `Inventario ${currentYear}`, data: currInventario, bg: '#059669', border: '#047857' },
     ], planInv.some(v => v > 0) ? { label: 'PLAN INV', data: planInv, color: '#0d9488' } : null, showLabels, currentYear);
 
-    // 8. Tabla Resumen: El usuario solicitó explícitamente NO incluir la proyección futura en la tabla,
-    // sino mostrar únicamente las semanas cerradas reales (específicamente las 8 semanas cerradas).
-    const tableWeeks = closedWeeks.length <= 8 ? closedWeeks : closedWeeks.slice(-8);
+    // 8. Tabla Resumen: mostrar únicamente las semanas cerradas reales seleccionadas (hasta las últimas 8).
+    const tableWeeks = filteredClosedWeeks.length <= 8 ? filteredClosedWeeks : filteredClosedWeeks.slice(-8);
     renderTable(prefix, tableWeeks, currentYear, prevYear, dataMap, lastDataWeek);
 
     // 9. Tabla de Movimientos por División (Año Actual) con Flechas de Tendencia
@@ -1480,7 +1603,7 @@ document.addEventListener('DOMContentLoaded', () => {
       filterValue,
       baseFilter,
       weekNumbers,
-      closedWeeks,
+      closedWeeks: filteredClosedWeeks,
       tableWeeks,
       currentYear,
       prevYear,
@@ -2588,7 +2711,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const monthDataMap = {};
     for (let m = 0; m < 12; m++) {
-      const w2026 = currentYearRows.filter(r => getMonthForWeek(r.week, currentYear) === m);
+      const w2026 = currentYearRows.filter(r => getMonthForWeek(r.week, currentYear) === m && !excludedWeeks.has(r.week));
       const closed2026 = w2026.filter(r => r.week <= lastDataWeek);
 
       let rec2026 = null;
@@ -2613,7 +2736,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const planInvVal = sortedW2026.length > 0 ? sortedW2026[sortedW2026.length - 1].planInv : 0;
 
       // Año anterior (2025)
-      const w2025 = allParsed.filter(r => r.year === prevYear && getMonthForWeek(r.week, prevYear) === m);
+      const w2025 = allParsed.filter(r => r.year === prevYear && getMonthForWeek(r.week, prevYear) === m && !excludedWeeks.has(r.week));
       const rec2025 = w2025.reduce((acc, r) => acc + r.recibo, 0);
       const desp2025 = w2025.reduce((acc, r) => acc + r.despacho, 0);
       const sortedW2025 = [...w2025].sort((a, b) => a.week - b.week);
